@@ -1,9 +1,13 @@
+'use client'
+
 import type { ReactNode } from 'react'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@langgenius/dify-ui/popover'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import CornerLabel from '@/app/components/base/corner-label'
 import { SkeletonContainer, SkeletonRectangle } from '@/app/components/base/skeleton'
+import Link from '@/next/link'
+import { newKnowledgeCreatePathWithStartMode } from '../routes'
 
 const LOADING_CARD_IDS = [
   'loading-card-1',
@@ -97,41 +101,37 @@ export function NewKnowledgePageState({
 
 function EmptyAction({
   description,
+  href,
   iconClassName,
   recommended = false,
   title,
 }: {
   description: string
+  href: string
   iconClassName: string
   recommended?: boolean
   title: string
 }) {
   const { t } = useTranslation('dataset')
-  const unavailable = t(($) => $['cornerLabel.unavailable'])
   const recommendedLabel = t(($) => $['firstEmpty.recommended'])
   const descriptionId = useId()
-  const unavailableId = useId()
   const recommendedId = useId()
 
   return (
-    <button
-      type="button"
-      disabled
+    <Link
+      href={href}
       aria-label={title}
-      aria-describedby={`${descriptionId} ${unavailableId}${recommended ? ` ${recommendedId}` : ''}`}
-      className="relative flex min-h-[58px] w-full cursor-not-allowed items-center overflow-hidden rounded-xl bg-components-button-secondary-bg px-3 py-2 text-left text-text-disabled outline-hidden backdrop-blur-[6px]"
+      aria-describedby={`${descriptionId}${recommended ? ` ${recommendedId}` : ''}`}
+      className="relative flex min-h-[58px] w-full items-center overflow-hidden rounded-xl bg-components-button-secondary-bg px-3 py-2 text-left text-text-secondary outline-hidden backdrop-blur-[6px] hover:bg-components-button-secondary-bg-hover focus-visible:ring-2 focus-visible:ring-state-accent-solid"
     >
       <span className="mr-3 flex size-9 shrink-0 items-center justify-center rounded-lg bg-background-default-subtle">
-        <span aria-hidden className={`${iconClassName} size-4 text-text-disabled`} />
+        <span aria-hidden className={`${iconClassName} size-4 text-text-tertiary`} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block system-md-medium text-text-disabled">{title}</span>
-        <span id={descriptionId} className="mt-0.5 block system-xs-regular text-text-disabled">
+        <span className="block system-md-medium text-text-secondary">{title}</span>
+        <span id={descriptionId} className="mt-0.5 block system-xs-regular text-text-tertiary">
           {description}
         </span>
-      </span>
-      <span id={unavailableId} className="ml-3 shrink-0 system-xs-medium text-text-disabled">
-        {unavailable}
       </span>
       {recommended && (
         <div id={recommendedId}>
@@ -144,7 +144,7 @@ function EmptyAction({
           />
         </div>
       )}
-    </button>
+    </Link>
   )
 }
 
@@ -185,7 +185,7 @@ export function NewKnowledgeEmptyState({
   canCreate: boolean
 }) {
   const { t } = useTranslation('dataset')
-  const canStart = canConnect || canCreate
+  const canStart = canCreate
 
   return (
     <div className="relative isolate flex min-h-[calc(100vh-134px)] items-center justify-center overflow-hidden px-4 py-16 text-center sm:px-6">
@@ -209,6 +209,7 @@ export function NewKnowledgeEmptyState({
             {canConnect && (
               <EmptyAction
                 recommended
+                href={newKnowledgeCreatePathWithStartMode('source')}
                 iconClassName="i-custom-vender-solid-development-api-connection-mod"
                 title={t(($) => $['newKnowledge.connectSource'])}
                 description={t(($) => $['newKnowledge.connectSourceDescription'])}
@@ -216,6 +217,7 @@ export function NewKnowledgeEmptyState({
             )}
             {canCreate && (
               <EmptyAction
+                href={newKnowledgeCreatePathWithStartMode('upload')}
                 iconClassName="i-ri-file-text-line"
                 title={t(($) => $['newKnowledge.uploadFiles'])}
                 description={t(($) => $['newKnowledge.uploadFilesDescription'])}
@@ -232,6 +234,7 @@ export function NewKnowledgeEmptyState({
                   iconClassName="i-ri-folder-6-line"
                   title={t(($) => $['newKnowledge.startEmpty'])}
                   description={t(($) => $['newKnowledge.startEmptyDescription'])}
+                  href={newKnowledgeCreatePathWithStartMode('empty')}
                 />
               </>
             )}
