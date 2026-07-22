@@ -445,9 +445,7 @@ class SkillManagementService:
             if keyword:
                 like = f"%{keyword.strip()}%"
                 stmt = stmt.where(
-                    (Skill.name.ilike(like))
-                    | (Skill.display_name.ilike(like))
-                    | (Skill.description.ilike(like))
+                    (Skill.name.ilike(like)) | (Skill.display_name.ilike(like)) | (Skill.description.ilike(like))
                 )
             requested_tags = self._normalize_tags(tags or [])
             if requested_tags:
@@ -511,18 +509,14 @@ class SkillManagementService:
                 .group_by(Tag.id, Tag.name)
                 .order_by(func.count(TagBinding.id).desc(), func.lower(Tag.name))
             ).all()
-            return {
-                "data": [{"tag": tag, "count": count} for tag, count in rows]
-            }
+            return {"data": [{"tag": tag, "count": count} for tag, count in rows]}
 
     def get_skill(self, *, tenant_id: str, skill_id: str) -> dict[str, Any]:
         with session_factory.create_session() as session:
             skill = self._require_skill(session, tenant_id=tenant_id, skill_id=skill_id)
             files = list(
                 session.scalars(
-                    select(SkillDraftFile)
-                    .where(SkillDraftFile.skill_id == skill.id)
-                    .order_by(SkillDraftFile.path)
+                    select(SkillDraftFile).where(SkillDraftFile.skill_id == skill.id).order_by(SkillDraftFile.path)
                 )
             )
             accounts = self._accounts_by_id(
@@ -837,9 +831,7 @@ class SkillManagementService:
             self._check_expected_updated_at(skill, payload.expected_updated_at)
             existing_files = list(
                 session.scalars(
-                    select(SkillDraftFile)
-                    .where(SkillDraftFile.skill_id == skill.id)
-                    .order_by(SkillDraftFile.path)
+                    select(SkillDraftFile).where(SkillDraftFile.skill_id == skill.id).order_by(SkillDraftFile.path)
                 )
             )
             draft_items = self._draft_payload_items_from_rows(existing_files)
@@ -904,9 +896,7 @@ class SkillManagementService:
             skill_description = skill.description
             skill_name_manually_edited = skill.name_manually_edited
             version_number = (
-                session.scalar(
-                    select(func.max(SkillVersion.version_number)).where(SkillVersion.skill_id == skill.id)
-                )
+                session.scalar(select(func.max(SkillVersion.version_number)).where(SkillVersion.skill_id == skill.id))
                 or 0
             ) + 1
             hash_code = self._generate_version_hash_code(
@@ -1156,10 +1146,7 @@ class SkillManagementService:
             source_draft_files = list(
                 session.scalars(select(SkillDraftFile).where(SkillDraftFile.skill_id == source.id))
             )
-            copied_draft_files = [
-                self._copy_draft_file(file, skill_id=duplicate_id)
-                for file in source_draft_files
-            ]
+            copied_draft_files = [self._copy_draft_file(file, skill_id=duplicate_id) for file in source_draft_files]
             session.commit()
 
         if latest_version_id is not None:
@@ -1258,8 +1245,8 @@ class SkillManagementService:
                 AgentSkillBinding.tenant_id == tenant_id,
                 AgentSkillBinding.skill_id == skill.id,
             ).delete(synchronize_session=False)
-            session.query(SkillVersion).filter(SkillVersion.skill_id == skill.id).delete(synchronize_session=False)
-            session.query(SkillDraftFile).filter(SkillDraftFile.skill_id == skill.id).delete(synchronize_session=False)
+            session.query(SkillVersion).where(SkillVersion.skill_id == skill.id).delete(synchronize_session=False)
+            session.query(SkillDraftFile).where(SkillDraftFile.skill_id == skill.id).delete(synchronize_session=False)
             session.query(TagBinding).filter(
                 TagBinding.tenant_id == tenant_id,
                 TagBinding.target_id == skill.id,
@@ -1401,9 +1388,7 @@ class SkillManagementService:
             agent = session.scalar(select(Agent).where(Agent.id == agent_id, Agent.tenant_id == tenant_id))
             if agent is None:
                 raise SkillManagementServiceError("agent_not_found", "agent not found", status_code=404)
-            found = set(
-                session.scalars(select(Skill.id).where(Skill.tenant_id == tenant_id, Skill.id.in_(skill_ids)))
-            )
+            found = set(session.scalars(select(Skill.id).where(Skill.tenant_id == tenant_id, Skill.id.in_(skill_ids))))
             missing = [skill_id for skill_id in skill_ids if skill_id not in found]
             if missing:
                 raise SkillManagementServiceError(
@@ -1768,8 +1753,7 @@ class SkillManagementService:
             .group_by(SkillDraftFile.skill_id)
         )
         return {
-            skill_id: (file_count, latest_draft_updated_at)
-            for skill_id, file_count, latest_draft_updated_at in rows
+            skill_id: (file_count, latest_draft_updated_at) for skill_id, file_count, latest_draft_updated_at in rows
         }
 
     @staticmethod
