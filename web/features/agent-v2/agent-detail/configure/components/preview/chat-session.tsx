@@ -2,7 +2,11 @@
 
 import type { AgentIconType, AgentSoulConfig } from '@dify/contracts/api/console/agent/types.gen'
 import type { ReactNode } from 'react'
-import type { AgentPreviewChatController, AgentPreviewChatRuntimeState } from './chat-conversation'
+import type {
+  AgentChatMessageSender,
+  AgentPreviewChatController,
+  AgentPreviewChatRuntimeState,
+} from './chat-conversation'
 import type { AgentChatRuntimeEmptyStateProps } from './chat-runtime'
 import type { ChatItem, ChatItemInTree, OnSend } from '@/app/components/base/chat/types'
 import type { FileEntity } from '@/app/components/base/file-uploader/types'
@@ -12,6 +16,7 @@ import { useAtomValue } from 'jotai'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import ChatInputArea from '@/app/components/base/chat/chat/chat-input-area'
+import { IS_CE_EDITION } from '@/config'
 import { agentComposerModelAtom } from '@/features/agent-v2/agent-composer/store-modules/model'
 import { agentComposerPromptAtom } from '@/features/agent-v2/agent-composer/store-modules/prompt'
 import { buildChatConfig, getAgentSoulInputs, getAgentSoulInputsForm } from './chat-config'
@@ -33,6 +38,7 @@ export function AgentPreviewChatSession({
   inputAutoFocus,
   sendButtonLabel,
   renderEmptyState,
+  sendMessage,
   onClearChatListChange,
   onConversationComplete,
   onConversationIdChange,
@@ -56,6 +62,7 @@ export function AgentPreviewChatSession({
   inputAutoFocus?: boolean
   sendButtonLabel?: string
   renderEmptyState: (props: AgentChatRuntimeEmptyStateProps) => ReactNode
+  sendMessage: AgentChatMessageSender
   onClearChatListChange: (clearChatList: boolean) => void
   onConversationComplete?: (conversationId: string, workflowRunId?: string) => void
   onConversationIdChange?: (conversationId: string) => void
@@ -136,7 +143,7 @@ export function AgentPreviewChatSession({
       isResponding={isEmptyChat ? undefined : isResponding}
       sendButtonLabel={isEmptyChat ? sendButtonLabel : undefined}
       footerNotice={showSandboxNotice ? sandboxNotice : undefined}
-      footerNoticeTooltip={showSandboxNotice ? sandboxNoticeTooltip : undefined}
+      footerNoticeTooltip={showSandboxNotice && IS_CE_EDITION ? sandboxNoticeTooltip : undefined}
     />
   )
 
@@ -157,6 +164,7 @@ export function AgentPreviewChatSession({
           inputs={inputs}
           inputsForm={inputsForm}
           sendButtonLabel={sendButtonLabel}
+          sendMessage={sendMessage}
           speechToTextTarget={speechToTextTarget}
           onBeforeSpeechToText={onBeforeSpeechToText}
           onClearChatListChange={onClearChatListChange}
