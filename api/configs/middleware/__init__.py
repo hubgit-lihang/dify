@@ -1,8 +1,17 @@
 import os
 from typing import Any, Literal, TypedDict, cast
 from urllib.parse import parse_qsl, quote_plus
+from urllib.parse import urlparse as _urlparse
 
-from pydantic import Field, NonNegativeFloat, NonNegativeInt, PositiveFloat, PositiveInt, computed_field
+from pydantic import (
+    Field,
+    NonNegativeFloat,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    computed_field,
+    model_validator,
+)
 from pydantic_settings import BaseSettings
 
 from .cache.redis_config import RedisConfig
@@ -408,4 +417,15 @@ class MiddlewareConfig(
     DatasetQueueMonitorConfig,
     MatrixoneConfig,
 ):
-    pass
+    @model_validator(mode="after")
+    def _validate_celery_broker_db_for_azure(self):
+        """Azure Managed Redis only supports db 0; reject non-zero db in CELERY_BROKER_URL."""
+        if not self.REDIS_USE_AZURE_MANAGED_IDENTITY or not self.CELERY_BROKER_URL:
+            return self
+        db: str = _urlparse(self.CELERY_BROKER_URL).path.lstrip("/") or "0"
+        if db != "0":
+            raise ValueError(
+                f"Azure Managed Redis only supports db 0, but CELERY_BROKER_URL uses db {db}. "
+                "Please set the db index to 0 in your broker URL."
+            )
+        return self
