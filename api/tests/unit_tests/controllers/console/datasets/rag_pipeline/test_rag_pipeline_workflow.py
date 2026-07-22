@@ -1,9 +1,11 @@
+"""Unit coverage for RAG workflow controllers using real models and disposable SQLite state."""
+
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import datetime
 from inspect import unwrap as unwrap_all
-from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock, patch
 from uuid import UUID
 
@@ -18,26 +20,31 @@ from controllers.web.error import InvokeRateLimitError as InvokeRateLimitHttpErr
 from models.account import Account, TenantAccountRole
 from models.dataset import Pipeline
 from models.engine import db
+from models.tools import WorkflowToolProvider
+from models.workflow import Workflow, WorkflowType
 from services.errors.llm import InvokeRateLimitError
 from services.rag_pipeline.rag_pipeline import RagPipelineService
 
+DEFAULT_WORKFLOW_TENANT_ID = "00000000-0000-0000-0000-000000000001"
+DEFAULT_WORKFLOW_APP_ID = "00000000-0000-0000-0000-000000000002"
+DEFAULT_WORKFLOW_CREATED_BY = "00000000-0000-0000-0000-000000000003"
 
-def _make_workflow(**overrides):
-    author = Account(name="Alice", email="alice@example.com")
-    author.id = "user-1"
-    workflow = SimpleNamespace(
+
+def _make_workflow(**overrides: object) -> Workflow:
+    workflow = Workflow(
         id="workflow-1",
-        graph_dict={"nodes": [], "edges": []},
-        features_dict={"file_upload": {"enabled": False}},
-        unique_hash="hash-1",
+        tenant_id=DEFAULT_WORKFLOW_TENANT_ID,
+        app_id=DEFAULT_WORKFLOW_APP_ID,
+        type=WorkflowType.WORKFLOW,
         version="1",
         marked_name="Release 1",
         marked_comment="Initial release",
-        created_by_account=author,
+        graph=json.dumps({"nodes": [], "edges": []}),
+        features=json.dumps({"file_upload": {"enabled": False}}),
+        created_by=DEFAULT_WORKFLOW_CREATED_BY,
         created_at=datetime(2024, 1, 1, 12, 0, 0),
-        updated_by_account=None,
+        updated_by=None,
         updated_at=datetime(2024, 1, 1, 12, 1, 0),
-        tool_published=False,
         environment_variables=[],
         conversation_variables=[],
         rag_pipeline_variables=[],
@@ -56,7 +63,7 @@ def _rag_pipeline_service(**methods):
 
 def _account() -> Account:
     account = Account(name="Alice", email="alice@example.com")
-    account.id = "user-1"
+    account.id = DEFAULT_WORKFLOW_CREATED_BY
     account.role = TenantAccountRole.EDITOR
     return account
 
@@ -74,10 +81,20 @@ def database_app() -> Iterator[Flask]:
     db.init_app(app)
 
     with app.app_context():
-        yield app
+        Account.__table__.create(db.engine)
+        WorkflowToolProvider.__table__.create(db.engine)
+        db.session.add(_account())
+        db.session.commit()
+
+        try:
+            yield app
+        finally:
+            db.session.remove()
 
 
-def test_draft_rag_pipeline_workflow_get_serializes_response_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_draft_rag_pipeline_workflow_get_serializes_response_model(
+    database_app: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
     workflow = _make_workflow()
     monkeypatch.setattr(
         module,
@@ -93,8 +110,12 @@ def test_draft_rag_pipeline_workflow_get_serializes_response_model(monkeypatch: 
     assert response["id"] == "workflow-1"
     assert response["graph"] == {"nodes": [], "edges": []}
     assert response["features"] == {"file_upload": {"enabled": False}}
-    assert response["hash"] == "hash-1"
-    assert response["created_by"] == {"id": "user-1", "name": "Alice", "email": "alice@example.com"}
+    assert response["hash"] == workflow.unique_hash
+    assert response["created_by"] == {
+        "id": DEFAULT_WORKFLOW_CREATED_BY,
+        "name": "Alice",
+        "email": "alice@example.com",
+    }
     assert response["updated_by"] is None
     assert response["created_at"] == int(datetime(2024, 1, 1, 12, 0, 0).timestamp())
     assert response["updated_at"] == int(datetime(2024, 1, 1, 12, 1, 0).timestamp())
@@ -191,7 +212,7 @@ def test_rag_pipeline_workflow_patch_serializes_response_model(
 
     assert response["id"] == "workflow-1"
     assert response["marked_name"] == "Updated release"
-    assert response["hash"] == "hash-1"
+    assert response["hash"] == workflow.unique_hash
 
 
 def test_default_rag_pipeline_block_configs_serializes_root_response(monkeypatch: pytest.MonkeyPatch) -> None:
