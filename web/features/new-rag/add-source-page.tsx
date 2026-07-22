@@ -629,6 +629,12 @@ export function AddSourcePage({ knowledgeSpaceId }: { knowledgeSpaceId: string }
 
   const queryError =
     providersQuery.error || connectionsQuery.error || connectionsQuery.isFetchNextPageError
+  const websiteReady = Boolean(
+    !queryError &&
+    provider?.available &&
+    supportsDirectConnection &&
+    connection?.status === 'active',
+  )
 
   return (
     <main className="min-h-full px-4 py-6 sm:px-8 sm:py-7">
@@ -700,35 +706,38 @@ export function AddSourcePage({ knowledgeSpaceId }: { knowledgeSpaceId: string }
             </p>
           </div>
         )}
-        <div className="flex justify-end gap-2 border-t border-divider-subtle pt-5">
-          <Link
-            href={newKnowledgeDetailPath(knowledgeSpaceId)}
-            className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg px-3.5 system-sm-medium text-components-button-secondary-text shadow-xs outline-hidden hover:bg-components-button-secondary-bg-hover focus-visible:ring-2 focus-visible:ring-state-accent-solid"
-          >
-            {t(($) => $['newKnowledge.cancelAddSource'])}
-          </Link>
-          {sourceType === 'websiteCrawl' ? (
-            <>
-              <span id="add-source-selection-requirement" className="sr-only">
-                {t(($) => $['newKnowledge.addSourceRequiresSelection'])}
-              </span>
-              <Button
-                variant="primary"
-                disabled
-                aria-describedby="add-source-selection-requirement"
-              >
-                {t(($) => $['newKnowledge.addSource'])}
-              </Button>
-            </>
-          ) : (
+        {sourceType === 'websiteCrawl' && !websiteReady && (
+          <div className="flex justify-end gap-2 border-t border-divider-subtle pt-5">
+            <Link
+              href={newKnowledgeDetailPath(knowledgeSpaceId)}
+              className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg px-3.5 system-sm-medium text-components-button-secondary-text shadow-xs outline-hidden hover:bg-components-button-secondary-bg-hover focus-visible:ring-2 focus-visible:ring-state-accent-solid"
+            >
+              {t(($) => $['newKnowledge.cancelAddSource'])}
+            </Link>
+            <span id="add-source-selection-requirement" className="sr-only">
+              {t(($) => $['newKnowledge.addSourceRequiresSelection'])}
+            </span>
+            <Button variant="primary" disabled aria-describedby="add-source-selection-requirement">
+              {t(($) => $['newKnowledge.addSource'])}
+            </Button>
+          </div>
+        )}
+        {sourceType !== 'websiteCrawl' && (
+          <div className="flex justify-end gap-2 border-t border-divider-subtle pt-5">
+            <Link
+              href={newKnowledgeDetailPath(knowledgeSpaceId)}
+              className="inline-flex h-8 items-center justify-center rounded-lg border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg px-3.5 system-sm-medium text-components-button-secondary-text shadow-xs outline-hidden hover:bg-components-button-secondary-bg-hover focus-visible:ring-2 focus-visible:ring-state-accent-solid"
+            >
+              {t(($) => $['newKnowledge.cancelAddSource'])}
+            </Link>
             <Button
               variant="primary"
               onClick={() => toast.info(t(($) => $['newKnowledge.providerUnavailable']))}
             >
               {t(($) => $['newKnowledge.addSource'])}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </main>
   )

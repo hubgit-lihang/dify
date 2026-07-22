@@ -1,5 +1,5 @@
 import type { Source } from '@dify/contracts/knowledge-fs/types.gen'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { render } from '@/test/console/render'
 import { SourcesPage } from '../sources-page'
@@ -14,6 +14,9 @@ type SourcesInfiniteOptions = {
   getNextPageParam: (lastPage: { nextCursor?: string }) => string | undefined
   input: (pageParam: string | null) => unknown
   initialPageParam: string | null
+  refetchInterval: (query: {
+    state: { data?: { pages: Array<{ items: Source[] }> } }
+  }) => false | number
 }
 
 const sourcesQuery = vi.hoisted(() => ({
@@ -89,6 +92,16 @@ describe('SourcesPage', () => {
     })
     expect(options.getNextPageParam({ nextCursor: 'next' })).toBe('next')
     expect(options.initialPageParam).toBeNull()
+    expect(
+      options.refetchInterval({
+        state: { data: { pages: [{ items: [source({ status: 'syncing' })] }] } },
+      }),
+    ).toBe(2000)
+    expect(
+      options.refetchInterval({
+        state: { data: { pages: [{ items: [source({ status: 'active' })] }] } },
+      }),
+    ).toBe(false)
     expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
@@ -152,6 +165,103 @@ describe('SourcesPage', () => {
     expect(screen.queryByText('Support site')).not.toBeInTheDocument()
   })
 
+  it('places the newest source first after creation', () => {
+    sourcesQuery.data = {
+      pages: [
+        {
+          items: [
+            source({ id: 'older', name: 'Older source', createdAt: '2026-07-20T10:00:00Z' }),
+            source({ id: 'newer', name: 'Newest source', createdAt: '2026-07-20T10:01:00Z' }),
+          ],
+        },
+      ],
+    }
+
+    render(<SourcesPage knowledgeSpaceId="space-1" />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]!).getByText('Newest source')).toBeInTheDocument()
+    expect(within(rows[1]!).getByText('Older source')).toBeInTheDocument()
+  })
+
+  it('keeps provisional crawl sources out of the source list', () => {
+    sourcesQuery.data = {
+      pages: [
+        {
+          items: [
+            source({
+              id: 'preview',
+              metadata: { preview: true },
+              name: 'Discarded preview',
+              status: 'disabled',
+            }),
+            source({ id: 'connected', name: 'Connected source' }),
+            source({
+              id: 'submitted-preview',
+              metadata: { preview: true },
+              name: 'Submitted preview',
+              status: 'syncing',
+            }),
+          ],
+        },
+      ],
+    }
+
+    render(<SourcesPage knowledgeSpaceId="space-1" />)
+
+    expect(screen.queryByText('Discarded preview')).not.toBeInTheDocument()
+    expect(screen.getByText('Connected source')).toBeInTheDocument()
+    expect(screen.getByText('Submitted preview')).toBeInTheDocument()
+  })
+
+  it('continues past cursor pages containing only hidden preview drafts', () => {
+    sourcesQuery.data = {
+      pages: [
+        {
+          items: [
+            source({
+              id: 'preview',
+              metadata: { preview: true },
+              status: 'disabled',
+            }),
+          ],
+          nextCursor: 'next',
+        },
+      ],
+    }
+    sourcesQuery.hasNextPage = true
+
+    render(<SourcesPage knowledgeSpaceId="space-1" />)
+
+    expect(sourcesQuery.fetchNextPage).toHaveBeenCalledOnce()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByText('dataset.newKnowledge.sourcesEmptyTitle')).not.toBeInTheDocument()
+  })
+
+  it('continues after a loaded cursor page contributes only hidden preview drafts', () => {
+    sourcesQuery.data = {
+      pages: [
+        { items: [source({ id: 'connected', name: 'Connected source' })] },
+        {
+          items: [
+            source({
+              id: 'preview',
+              metadata: { preview: true },
+              status: 'disabled',
+            }),
+          ],
+          nextCursor: 'next',
+        },
+      ],
+    }
+    sourcesQuery.hasNextPage = true
+
+    render(<SourcesPage knowledgeSpaceId="space-1" />)
+
+    expect(screen.getByText('Connected source')).toBeInTheDocument()
+    expect(sourcesQuery.fetchNextPage).toHaveBeenCalledOnce()
+  })
+
   it('keeps row actions interactive without pretending unsupported mutations work', async () => {
     const user = userEvent.setup()
     sourcesQuery.data = { pages: [{ items: [source({})] }] }
@@ -180,6 +290,7 @@ describe('SourcesPage', () => {
     sourcesQuery.error = new Error('temporary failure')
 
     render(<SourcesPage knowledgeSpaceId="space-1" />)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'common.operation.retry' }))
 
     expect(sourcesQuery.refetch).toHaveBeenCalledOnce()
@@ -209,6 +320,37 @@ describe('SourcesPage', () => {
 
     expect(sourcesQuery.fetchNextPage).toHaveBeenCalledOnce()
     expect(screen.queryByText('dataset.newKnowledge.noMatchingSources')).not.toBeInTheDocument()
+  })
+
+  it('announces automatic filtered pagination when some results already match', async () => {
+    const user = userEvent.setup()
+    sourcesQuery.data = {
+      pages: [{ items: [source({ name: 'Product documentation' })], nextCursor: 'next' }],
+    }
+    sourcesQuery.hasNextPage = true
+
+    render(<SourcesPage knowledgeSpaceId="space-1" />)
+    await user.type(
+      screen.getByRole('searchbox', { name: 'dataset.newKnowledge.searchSources' }),
+      'product',
+    )
+
+    expect(screen.getByText('Product documentation')).toBeInTheDocument()
+    expect(sourcesQuery.fetchNextPage).toHaveBeenCalledOnce()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+  })
+
+  it('announces a filtered search with no matches', async () => {
+    const user = userEvent.setup()
+    sourcesQuery.data = { pages: [{ items: [source({})] }] }
+
+    render(<SourcesPage knowledgeSpaceId="space-1" />)
+    await user.type(
+      screen.getByRole('searchbox', { name: 'dataset.newKnowledge.searchSources' }),
+      'missing',
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('dataset.newKnowledge.noMatchingSources')
   })
 
   it('stops automatic filtered pagination after a cursor error', async () => {

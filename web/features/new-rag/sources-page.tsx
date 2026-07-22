@@ -38,6 +38,10 @@ function metadataString(metadata: Source['metadata'], key: string) {
   return typeof value === 'string' && value.trim() ? value : undefined
 }
 
+function isPreviewDraft(source: Source) {
+  return source.metadata.preview === true && source.status === 'disabled'
+}
+
 function SourceActions({ source }: { source: Source }) {
   const { t } = useTranslation('dataset')
   const showUnavailable = () => toast.info(t(($) => $['cornerLabel.unavailable']))
@@ -201,9 +205,27 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
       }),
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       initialPageParam: null as string | null,
+      refetchInterval: (query) =>
+        query.state.data?.pages.some((page) =>
+          page.items.some((source) => source.status === 'syncing'),
+        )
+          ? 2000
+          : false,
     }),
   )
-  const sources = sourcesQuery.data?.pages.flatMap((page) => page.items)
+  const sources = useMemo(
+    () =>
+      sourcesQuery.data
+        ? sourcesQuery.data.pages
+            .flatMap((page) => page.items)
+            .filter((source) => !isPreviewDraft(source))
+            .sort(
+              (left, right) =>
+                right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
+            )
+        : undefined,
+    [sourcesQuery.data],
+  )
   const filteredSources = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase()
     return (sources ?? []).filter((source) => {
@@ -213,6 +235,10 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
     })
   }, [filter, search, sources])
   const filterActive = filter !== 'all' || Boolean(search.trim())
+  const latestSourcePage = sourcesQuery.data?.pages[sourcesQuery.data.pages.length - 1]
+  const needsVisibleSource =
+    latestSourcePage !== undefined &&
+    !latestSourcePage.items.some((source) => !isPreviewDraft(source))
   const completingFilteredResults =
     filterActive &&
     !sourcesQuery.isFetchNextPageError &&
@@ -225,7 +251,7 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
 
   useEffect(() => {
     if (
-      filterActive &&
+      (filterActive || needsVisibleSource) &&
       hasNextSourcePage &&
       !isFetchingNextSourcePage &&
       !sourcesQuery.isFetchNextPageError
@@ -236,6 +262,7 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
     fetchNextSourcePage,
     hasNextSourcePage,
     isFetchingNextSourcePage,
+    needsVisibleSource,
     sourcesQuery.isFetchNextPageError,
   ])
 
@@ -265,7 +292,10 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
           <Loading />
         </div>
       ) : sourcesQuery.error && !sourcesQuery.data ? (
-        <div className="flex min-h-64 flex-1 flex-col items-center justify-center px-6 text-center">
+        <div
+          className="flex min-h-64 flex-1 flex-col items-center justify-center px-6 text-center"
+          role="alert"
+        >
           <span aria-hidden className="i-ri-error-warning-line size-7 text-text-tertiary" />
           <h2 className="mt-3 title-xl-semi-bold text-text-primary">
             {t(($) => $['newKnowledge.sourcesErrorTitle'])}
@@ -276,6 +306,19 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
           <Button className="mt-4" onClick={() => void sourcesQuery.refetch()}>
             {tCommon(($) => $['operation.retry'])}
           </Button>
+        </div>
+      ) : !sources?.length && sourcesQuery.isFetchNextPageError ? (
+        <div className="flex min-h-64 flex-1 items-center justify-center gap-3" role="alert">
+          <span className="system-xs-regular text-text-destructive">
+            {t(($) => $['newKnowledge.sourcesErrorDescription'])}
+          </span>
+          <Button onClick={() => void sourcesQuery.fetchNextPage()}>
+            {tCommon(($) => $['operation.retry'])}
+          </Button>
+        </div>
+      ) : !sources?.length && (sourcesQuery.hasNextPage || sourcesQuery.isFetchingNextPage) ? (
+        <div className="flex min-h-64 flex-1 items-center justify-center">
+          <Loading />
         </div>
       ) : !sources?.length ? (
         <SourcesEmpty knowledgeSpaceId={knowledgeSpaceId} />
@@ -340,11 +383,15 @@ export function SourcesPage({ knowledgeSpaceId }: { knowledgeSpaceId: string }) 
             {!filteredSources.length &&
               !completingFilteredResults &&
               !sourcesQuery.isFetchNextPageError && (
-                <p className="py-16 text-center body-sm-regular text-text-tertiary">
+                <p
+                  aria-live="polite"
+                  className="py-16 text-center body-sm-regular text-text-tertiary"
+                  role="status"
+                >
                   {t(($) => $['newKnowledge.noMatchingSources'])}
                 </p>
               )}
-            {!filteredSources.length && completingFilteredResults && (
+            {completingFilteredResults && (
               <div className="flex min-h-40 items-center justify-center">
                 <Loading />
               </div>
